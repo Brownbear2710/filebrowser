@@ -204,6 +204,13 @@ func StartHttp(ctx context.Context, storage *bolt.BoltStore, shutdownComplete ch
 	publicApi.HandleFunc("GET /office/config", withHashFile(onlyofficeClientConfigGetHandler))
 
 	// ========================================
+	// Trash Routes - /api/trash/
+	// ========================================
+	api.HandleFunc("GET /trash", withUser(trashGetHandler))
+	api.HandleFunc("POST /trash/restore", withUser(trashRestoreHandler))
+	api.HandleFunc("DELETE /trash", withUser(trashDeleteHandler))
+
+	// ========================================
 	// Misc Routes
 	// ========================================
 	api.HandleFunc("GET /events", withUser(sseHandler))

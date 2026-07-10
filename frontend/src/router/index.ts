@@ -11,6 +11,7 @@ import Layout from "@/views/Layout.vue";
 import Login from "@/views/Login.vue";
 import Settings from "@/views/Settings.vue";
 import Tools from "@/views/Tools.vue";
+import TrashView from "@/views/TrashView.vue";
 
 const translate = (key: string): string => i18n.global.t(key) as string;
 
@@ -111,6 +112,20 @@ const routes: RouteRecordRaw[] = [
         path: "users/:id",
         name: "User",
         component: Settings,
+      },
+    ],
+  },
+  {
+    path: "/trash",
+    component: Layout,
+    meta: {
+      requiresAuth: true,
+    },
+    children: [
+      {
+        path: "",
+        name: "Trash",
+        component: TrashView,
       },
     ],
   },

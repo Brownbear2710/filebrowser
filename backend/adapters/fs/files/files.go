@@ -612,6 +612,12 @@ func DeleteFiles(source, absPath string, isDir bool) error {
 		if err != nil {
 			return err
 		}
+
+		// Remove metadata
+		store := NewTrashStore(cleanTrashDir)
+		if metaErr := store.Remove(filepath.Base(cleanAbs)); metaErr != nil {
+			logger.Errorf("failed to remove trash metadata for %s: %v", cleanAbs, metaErr)
+		}
 	} else {
 		// Move to trash
 		if err := os.MkdirAll(cleanTrashDir, 0755); err != nil {
@@ -625,6 +631,12 @@ func DeleteFiles(source, absPath string, isDir bool) error {
 		err = os.Rename(cleanAbs, trashPath)
 		if err != nil {
 			return fmt.Errorf("failed to move to trash: %w", err)
+		}
+
+		// Record metadata
+		store := NewTrashStore(cleanTrashDir)
+		if metaErr := store.Add(trashName, cleanAbs, baseName); metaErr != nil {
+			logger.Errorf("failed to add trash metadata for %s: %v", cleanAbs, metaErr)
 		}
 	}
 

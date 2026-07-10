@@ -104,10 +104,21 @@
                 <span>{{ link.name }}</span>
               </div>
             </a>
-          </template>
-        </transition-group>
-      </template>
-      <!-- Navigation Mode -->
+            </template>
+            </transition-group>
+
+            <!-- Recycle Bin Link -->
+            <a href="/trash" class="action button sidebar-link-button"
+            :class="{ active: $route.path === '/trash' }"
+            @click.prevent="navigateToTrash">
+            <div class="link-container">
+            <i class="material-symbols link-icon">delete_sweep</i>
+            <span>{{ $t("sidebar.recycleBin") || "Recycle Bin" }}</span>
+            </div>
+            </a>
+            </template>
+            <!-- Navigation Mode
+ -->
       <template v-else>
         <!-- Source card (hidden in shares) -->
         <div v-if="!isShare" class="source-card-container" ref="sourceCardContainer">
@@ -514,6 +525,10 @@ export default {
         path: state.req?.path,
       });
       this.$router.push({ path: path, hash: hash });
+      mutations.closeTopPrompt();
+    },
+    navigateToTrash() {
+      this.$router.push('/trash');
       mutations.closeTopPrompt();
     },
     openSidebarLinksPrompt() {
