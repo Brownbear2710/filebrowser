@@ -145,6 +145,23 @@ export async function bulkDelete(items) {
   }
 }
 
+export async function restoreTrash(source, name) {
+  try {
+    const apiPath = getApiPath('resources/trash/restore')
+    const response = await fetchURL(apiPath, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ source, name }),
+    })
+    return response
+  } catch (err) {
+    notify.showError(err.message || 'Error restoring from trash')
+    throw err
+  }
+}
+
 export async function put(source, path, content = '') {
   if (!source) {
     throw new Error('no source provided')

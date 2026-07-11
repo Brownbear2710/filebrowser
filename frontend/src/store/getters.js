@@ -322,6 +322,9 @@ export const getters = {
   isShare: () => {
     return getters.shareHash() !== ""
   },
+  isTrash: () => {
+    return state.route.path === '/trash';
+  },
   currentView: () => {
     if (state.navigation.isTransitioning) return 'loading';
     const pathname = getters.routePath();

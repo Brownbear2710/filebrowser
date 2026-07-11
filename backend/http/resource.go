@@ -112,6 +112,36 @@ func resourceGetHandler(w http.ResponseWriter, r *http.Request, d *requestContex
 		return http.StatusForbidden, fmt.Errorf("user is not allowed to get content, requires download permission")
 	}
 	if fileInfo.Type == "directory" {
+		if path == "/.trash" {
+			// Read metadata.json to map timestamped names to original names
+			metadataPath := filepath.Join(fileInfo.RealPath, "metadata.json")
+			var manifest map[string]files.TrashMetadata
+			if data, err := os.ReadFile(metadataPath); err == nil {
+				json.Unmarshal(data, &manifest)
+			}
+			
+			// Filter and map files
+			filteredFiles := make([]iteminfo.ExtendedItemInfo, 0)
+			for _, item := range fileInfo.Files {
+				if item.Name == "metadata.json" {
+					continue
+				}
+				if meta, ok := manifest[item.Name]; ok {
+					item.TrashName = item.Name // Store timestamped name
+					item.Name = meta.OriginalName
+				}
+				filteredFiles = append(filteredFiles, item)
+			}
+			fileInfo.Files = filteredFiles
+
+			// Map folders
+			for i, item := range fileInfo.Folders {
+				if meta, ok := manifest[item.Name]; ok {
+					fileInfo.Folders[i].TrashName = item.Name
+					fileInfo.Folders[i].Name = meta.OriginalName
+				}
+			}
+		}
 		return renderJSON(w, r, fileInfo)
 	}
 	if algo := r.URL.Query().Get("checksum"); algo != "" {
@@ -173,15 +203,60 @@ func resourceDeleteHandler(w http.ResponseWriter, r *http.Request, d *requestCon
 		return errToStatus(err), err
 	}
 
+
 	// delete thumbnails
 	preview.DelThumbs(r.Context(), *fileInfo)
 
-	err = files.DeleteFiles(source, fileInfo.RealPath, fileInfo.Type == "directory")
+	// Check if we are deleting from trash
+	cleanPath := filepath.ToSlash(filepath.Clean(path))
+	isTrash := strings.HasPrefix(cleanPath, "/.trash")
+
+	if isTrash {
+		// Permanent delete
+		err = files.DeleteFiles(source, fileInfo.RealPath, fileInfo.Type == "directory")
+	} else {
+		// Move to trash
+		err = files.MoveToTrash(source, fileInfo.RealPath, fileInfo.Type == "directory")
+	}
+
 	if err != nil {
 		return errToStatus(err), err
 	}
 	return http.StatusOK, nil
+}
 
+
+// resourceRestoreTrashHandler restores a resource from the trash.
+// @Summary Restore a resource
+// @Description Restores a resource from the trash using its original name/path from metadata.
+// @Tags Resources
+// @Accept json
+// @Produce json
+// @Param request body RestoreRequest true "Request with source and name"
+// @Success 200 "Resource restored successfully"
+// @Failure 403 {object} map[string]string "Forbidden"
+// @Failure 404 {object} map[string]string "Resource not found"
+// @Failure 500 {object} map[string]string "Internal server error"
+// @Router /api/resources/trash/restore [post]
+func resourceRestoreTrashHandler(w http.ResponseWriter, r *http.Request, d *requestContext) (int, error) {
+	if !d.user.Permissions.Modify {
+		return http.StatusForbidden, fmt.Errorf("user is not allowed to modify")
+	}
+
+	type RestoreRequest struct {
+		Source string `json:"source"`
+		Name   string `json:"name"`
+	}
+	var req RestoreRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return http.StatusBadRequest, err
+	}
+
+	err := files.RestoreFromTrash(req.Source, req.Name)
+	if err != nil {
+		return http.StatusInternalServerError, err
+	}
+	return http.StatusOK, nil
 }
 
 // BulkDeleteItem represents a single item in a bulk delete request
@@ -345,10 +420,20 @@ func resourceBulkDeleteHandler(w http.ResponseWriter, r *http.Request, d *reques
 				return http.StatusNotFound, fmt.Errorf("resource not available")
 			}
 
+			// Check if we are deleting from trash
+			cleanPath := filepath.ToSlash(filepath.Clean(sanitizedPath))
+			isTrash := strings.HasPrefix(cleanPath, "/.trash")
+
 			// Delete the file/directory
-			err = files.DeleteFiles(sourceName, fileInfo.RealPath, fileInfo.Type == "directory")
-			if err != nil {
-				logger.Errorf("resource bulk delete handler: error deleting file/directory: %v", err)
+			var errDelete error
+			if isTrash {
+				errDelete = files.DeleteFiles(sourceName, fileInfo.RealPath, fileInfo.Type == "directory")
+			} else {
+				errDelete = files.MoveToTrash(sourceName, fileInfo.RealPath, fileInfo.Type == "directory")
+			}
+
+			if errDelete != nil {
+				logger.Errorf("resource bulk delete handler: error deleting file/directory: %v", errDelete)
 				response.Failed = append(response.Failed, BulkDeleteItem{
 					Source:  item.Source,
 					Path:    sanitizedPath,
@@ -414,12 +499,36 @@ func resourceBulkDeleteHandler(w http.ResponseWriter, r *http.Request, d *reques
 				})
 				continue
 			}
-			err = files.DeleteFiles(item.Source, fileInfo.RealPath, fileInfo.Type == "directory")
-			if err != nil {
+
+			// Check if we are deleting from trash
+			cleanPath := filepath.ToSlash(filepath.Clean(sanitizedPath))
+			isTrash := strings.HasPrefix(cleanPath, "/.trash")
+
+			var errDelete error
+			if isTrash {
+				// Permanent delete
+				// Check if we are deleting from trash
+				cleanPath := filepath.ToSlash(filepath.Clean(sanitizedPath))
+				isTrash := strings.HasPrefix(cleanPath, "/.trash")
+
+				var errDelete error
+				if isTrash {
+					errDelete = files.DeleteFiles(item.Source, fileInfo.RealPath, fileInfo.Type == "directory")
+				} else {
+					errDelete = files.MoveToTrash(item.Source, fileInfo.RealPath, fileInfo.Type == "directory")
+				}
+				err = errDelete
+
+			} else {
+				// Move to trash
+				errDelete = files.MoveToTrash(item.Source, fileInfo.RealPath, fileInfo.Type == "directory")
+			}
+
+			if errDelete != nil {
 				response.Failed = append(response.Failed, BulkDeleteItem{
 					Source:  item.Source,
 					Path:    sanitizedPath,
-					Message: err.Error(),
+					Message: errDelete.Error(),
 				})
 				continue
 			}

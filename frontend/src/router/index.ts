@@ -65,6 +65,7 @@ const routes: RouteRecordRaw[] = [
       },
     ],
   },
+
   {
     path: "/files",
     component: Layout,
@@ -75,6 +76,20 @@ const routes: RouteRecordRaw[] = [
       {
         path: ":path*",
         name: "Files",
+        component: Files,
+      },
+    ],
+  },
+  {
+    path: "/trash",
+    component: Layout,
+    meta: {
+      requiresAuth: true,
+    },
+    children: [
+      {
+        path: "",
+        name: "Trash",
         component: Files,
       },
     ],

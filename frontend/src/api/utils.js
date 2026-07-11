@@ -61,17 +61,18 @@ export function adjustedData(data) {
         item.isShared = false;
       }
       item.pinned = pinnedNames.has(item.name);
+      const nameForPath = item.trashName || item.name;
       if (data.path === "/") {
         if (item.type === "directory") {
-        item.path = `/${item.name}/`
+          item.path = `/${nameForPath}/`
         } else {
-          item.path = `/${item.name}`
+          item.path = `/${nameForPath}`
         }
       } else {
         if (item.type === "directory") {
-          item.path = `${data.path}${item.name}/`
+          item.path = `${data.path}${nameForPath}/`
         } else {
-          item.path = `${data.path}${item.name}`
+          item.path = `${data.path}${nameForPath}`
         }
       }
       return item;

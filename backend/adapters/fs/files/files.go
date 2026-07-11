@@ -3,6 +3,7 @@ package files
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -585,6 +586,115 @@ func extractVideoMetadata(ctx context.Context, item *iteminfo.ExtendedItemInfo, 
 	return nil
 }
 
+
+type TrashMetadata struct {
+	OriginalName string    `json:"originalName"`
+	OriginalPath string    `json:"originalPath"`
+	DeletedAt    time.Time `json:"deletedAt"`
+}
+
+func MoveToTrash(source, absPath string, isDir bool) error {
+	index := indexing.GetIndex(source)
+	if index == nil {
+		return fmt.Errorf("could not get index: %v ", source)
+	}
+
+	trashDir := filepath.Join(index.Path, ".trash")
+	if _, err := os.Stat(trashDir); os.IsNotExist(err) {
+		err = os.MkdirAll(trashDir, fileutils.PermDir)
+		if err != nil {
+			return err
+		}
+	}
+
+	originalName := filepath.Base(absPath)
+	timestamp := time.Now().Format("20060102150405")
+	newName := fmt.Sprintf("%s_%s", timestamp, originalName)
+	trashPath := filepath.Join(trashDir, newName)
+
+	err := fileutils.MoveFile(absPath, trashPath)
+	if err != nil {
+		return err
+	}
+
+	// Update metadata.json safely
+	metadataPath := filepath.Join(trashDir, "metadata.json")
+	
+	// Read existing manifest safely
+	manifest := make(map[string]TrashMetadata)
+	if data, err := os.ReadFile(metadataPath); err == nil {
+		json.Unmarshal(data, &manifest)
+	}
+	
+	// Add new entry
+	manifest[newName] = TrashMetadata{
+		OriginalName: originalName,
+		OriginalPath: absPath,
+		DeletedAt:    time.Now(),
+	}
+	
+	data, err := json.MarshalIndent(manifest, "", "  ")
+	if err == nil {
+		os.WriteFile(metadataPath, data, 0644)
+	}
+
+	// Update index (treat as deletion)
+	if !index.Config.ResolvedRules.IndexingDisabled {
+		srcIndexPath := index.MakeIndexPath(absPath, isDir)
+		index.DeleteMetadata(srcIndexPath, isDir, isDir)
+		RefreshIndex(source, filepath.Dir(absPath), true, false)
+	}
+
+	return nil
+}
+
+
+func RestoreFromTrash(source, trashName string) error {
+	index := indexing.GetIndex(source)
+	if index == nil {
+		return fmt.Errorf("could not get index: %v ", source)
+	}
+
+	metadataPath := filepath.Join(index.Path, ".trash", "metadata.json")
+	data, err := os.ReadFile(metadataPath)
+	if err != nil {
+		return err
+	}
+	var manifest map[string]TrashMetadata
+	json.Unmarshal(data, &manifest)
+
+	meta, ok := manifest[trashName]
+	if !ok {
+		return fmt.Errorf("metadata not found for %s", trashName)
+	}
+
+	trashPath := filepath.Join(index.Path, ".trash", trashName)
+	originalPath := meta.OriginalPath
+
+	// Ensure parent directory exists
+	err = os.MkdirAll(filepath.Dir(originalPath), fileutils.PermDir)
+	if err != nil {
+		return err
+	}
+
+	err = fileutils.MoveFile(trashPath, originalPath)
+	if err != nil {
+		return err
+	}
+
+	// Update metadata.json
+	delete(manifest, trashName)
+	data, _ = json.MarshalIndent(manifest, "", "  ")
+	os.WriteFile(metadataPath, data, 0644)
+
+	// Update index (treat as new file)
+	if !index.Config.ResolvedRules.IndexingDisabled {
+		RefreshIndex(source, filepath.Dir(originalPath), true, true)
+	}
+
+	return nil
+}
+
 func DeleteFiles(source, absPath string, isDir bool) error {
 	index := indexing.GetIndex(source)
 	if index == nil {
@@ -594,6 +704,23 @@ func DeleteFiles(source, absPath string, isDir bool) error {
 	cleanAbs := filepath.Clean(absPath)
 	if cleanAbs == filepath.Clean(index.Path) {
 		return fmt.Errorf("refusing to delete source root directory: %s", absPath)
+	}
+
+	// If deleting from trash, cleanup metadata.json
+	if strings.Contains(cleanAbs, filepath.Join(index.Path, ".trash")) {
+		metadataPath := filepath.Join(index.Path, ".trash", "metadata.json")
+		if data, err := os.ReadFile(metadataPath); err == nil {
+			var manifest map[string]TrashMetadata
+			if json.Unmarshal(data, &manifest) == nil {
+				fileName := filepath.Base(absPath)
+				if _, ok := manifest[fileName]; ok {
+					delete(manifest, fileName)
+					if data, err := json.MarshalIndent(manifest, "", "  "); err == nil {
+						os.WriteFile(metadataPath, data, 0644)
+					}
+				}
+			}
+		}
 	}
 
 	if !index.Config.ResolvedRules.IndexingDisabled {
