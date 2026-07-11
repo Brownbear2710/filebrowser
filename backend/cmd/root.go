@@ -22,7 +22,9 @@ import (
 	fbhttp "github.com/gtsteffaniak/filebrowser/backend/http"
 	"github.com/gtsteffaniak/filebrowser/backend/icons"
 	"github.com/gtsteffaniak/filebrowser/backend/indexing"
+	"github.com/gtsteffaniak/filebrowser/backend/maintenance"
 	"github.com/gtsteffaniak/filebrowser/backend/preview"
+
 	"github.com/gtsteffaniak/filebrowser/backend/swagger/docs"
 	"github.com/gtsteffaniak/go-logger/logger"
 	"github.com/swaggo/swag"
@@ -141,6 +143,7 @@ func StartFilebrowser() {
 	for _, source := range settings.Config.Server.SourceMap {
 		go indexing.Initialize(source, false, isNewDb)
 	}
+	go maintenance.RunTrashCleaner()
 	validateUserInfo(!dbExists)
 	validateOfficeIntegration()
 	validateAccessRules()

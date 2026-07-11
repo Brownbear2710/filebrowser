@@ -84,6 +84,8 @@
     "copy": "Copy{suffix}",
     "create": "Create{suffix}",
     "delete": "Delete{suffix}",
+    "permanentlyDelete": "Permanently Delete",
+    "Restore": "Restore",
     "download": "Download{suffix}",
     "file": "File{suffix}",
     "folder": "Folder{suffix}",

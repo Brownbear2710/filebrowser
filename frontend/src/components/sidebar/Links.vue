@@ -28,6 +28,7 @@
         </div>
         <transition-group name="expand" tag="div" class="inner-card">
           <template v-for="(link, index) in sidebarLinksToDisplay" :key="`link-${index}-${link.category}`">
+            {{ console.log('Rendering link:', link) }}
             <!-- Divider: renders as hr line or text label -->
             <div v-if="link.category === 'divider'" class="sidebar-divider-container">
               <hr v-if="!link.name || link.name.toLowerCase() === 'divider'" class="sidebar-divider" />
@@ -101,6 +102,7 @@
               :class="{ active: isLinkActive(link) }" @click.prevent="handleLinkClick(link)">
               <div  class="link-container">
                 <i v-if="link.icon" :class="`${getIconClass(link.icon)} link-icon`">{{ link.icon }}</i>
+                <span v-else class="material-symbols link-icon">folder</span>
                 <span>{{ link.name }}</span>
               </div>
             </a>
@@ -266,16 +268,30 @@ export default {
       return state.shareInfo?.path || "/";
     },
     sidebarLinksToDisplay() {
-      // If viewing a share, use share's links
+      let activeLinks = [];
+
+      // 1. Determine base links
       if (getters.isShare() && state.shareInfo?.sidebarLinks?.length > 0) {
-        return state.shareInfo.sidebarLinks;
+        activeLinks = state.shareInfo.sidebarLinks;
+      } else if (this.hasCustomLinks) {
+        activeLinks = this.user.sidebarLinks;
+      } else {
+        activeLinks = this.getDefaultLinks();
       }
-      // If user has custom links, use those
-      if (this.hasCustomLinks) {
-        return this.user.sidebarLinks;
-      }
-      // Otherwise, return default links (sources)
-      return this.getDefaultLinks();
+
+      // 2. Ensure we don't accidentally duplicate the recycle bin
+      const filteredLinks = activeLinks.filter(link => link.category !== 'trash');
+
+      // 3. Force append the Recycle Bin to the bottom
+      filteredLinks.push({
+        name: "Recycle Bin",
+        category: 'trash',
+        target: '/trash',
+        icon: 'delete',
+        sourceName: '',
+      });
+
+      return filteredLinks;
     },
     // List all source names for the dropdown menu
     sourceNames() {
@@ -376,6 +392,7 @@ export default {
       }
       this.$router.push('/');
     },
+
     getDefaultLinks() {
       // Generate default links from sources
       const defaultLinks = [];
@@ -391,6 +408,15 @@ export default {
           });
         });
       }
+
+      // Add trash link
+      defaultLinks.push({
+        name: "Recycle Bin",
+        category: 'trash',
+        target: '/trash',
+        icon: 'delete',
+        sourceName: '',
+      });
 
       return defaultLinks;
     },

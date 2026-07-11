@@ -24,6 +24,12 @@
     >
       <!-- Rectangle selection overlay -->
       <div class="selection-rectangle" :style="rectangleStyle"></div>
+      
+      <!-- Trash Info -->
+      <div v-if="isTrash" class="trash-header">
+        <h2 :class="{'dark-mode': isDarkMode}">Recycle Bin</h2>
+        <p>Items in the trash will be permanently deleted after 30 days (or if deleted from here).</p>
+      </div>
 
       <!-- Drop indicator -->
       <div v-if="isDragging" class="drop-indicator">
@@ -291,6 +297,9 @@ export default {
         return state.shareInfo.allowCreate && this.dragTargets.has(this.$el);
       }
       return this.dragTargets.has(this.$el);
+    },
+    isTrash() {
+      return getters.isTrash();
     },
     scrolling() {
       return state.listing.scrollRatio;
@@ -1521,5 +1530,20 @@ export default {
 
 .drop-indicator-content i {
   font-size: 4em;
+}
+
+.trash-header {
+  padding: 1em;
+  border-bottom: 1px solid var(--divider);
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.5em; /* Creates the space between the H2 and P, replacing the <br> */
+  align-items: flex-start; /* Ensures text aligns to the left */
+}
+
+.trash-header h2, 
+.trash-header p {
+  margin: 0;
+  display: block !important;
 }
 </style>

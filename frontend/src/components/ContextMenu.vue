@@ -151,8 +151,14 @@
       <action
         v-if="showDelete"
         icon="delete"
-        :label="$t('general.delete')"
+        :label="isTrash ? $t('general.permanentlyDelete') : $t('general.delete')"
         @action="showDeletePrompt"
+      />
+      <action
+        v-if="isTrash && selectedCount > 0"
+        icon="restore"
+        :label="$t('Restore')"
+        @action="restoreItems"
       />
       <action
         v-if="showAccess"
@@ -295,6 +301,7 @@ export default {
     },
     /** New folder / new file / upload — requires permissions.create only (not admin alone). */
     showCreateFileActions() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions) return false;
       if (!this.permissions.create) return false;
       return this.showCreate && !this.isSearchActive;
@@ -305,11 +312,16 @@ export default {
     isShare() {
       return getters.isShare();
     },
+    isTrash() {
+      return getters.isTrash();
+    },
     showInfo() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions) return this.selectedCount === 1;
       return !this.showCreate && this.selectedCount === 1;
     },
     showDownload() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions) return false;
       return (
         !this.showCreate &&
@@ -318,6 +330,7 @@ export default {
       );
     },
     showArchive() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions || getters.isShare()) return false;
       if (!this.permissions.create) return false;
       return (
@@ -328,6 +341,7 @@ export default {
       );
     },
     showUnarchive() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions || getters.isShare()) return false;
       if (!this.permissions.create) return false;
       if (this.showCreate) return false;
@@ -336,10 +350,12 @@ export default {
       return item && isArchivePath(item.path || item.from || item.name);
     },
     showShareAction() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions) return false;
       return this.selectedCount <= 1 && this.showShare;
     },
     showSendToApp() {
+      if (this.isTrash) return false;
       if (!canNativeShare()) return false;
       if (this.showLimitedOptions || this.showCreate) return false;
       if (!this.permissions.download || this.selectedCount !== 1) return false;
@@ -347,15 +363,18 @@ export default {
       return item && !item.isDir && item.type !== "directory";
     },
     showSendToAppInPreview() {
+      if (this.isTrash) return false;
       if (!canNativeShare()) return false;
       if (!this.hasDownload || this.req?.isDir) return false;
       return this.isPreview;
     },
     showRename() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions) return false;
       return !this.showCreate && this.selectedCount === 1 && this.permissions.modify && !this.isSearchActive;
     },
     showPinAction() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions) return false;
       if (!getters.isLoggedIn()) return false;
       if (getters.isShare() && !state.shareInfo?.canEditShare) return false;
@@ -370,26 +389,32 @@ export default {
       return !!this.firstSelected?.pinned;
     },
     showCopy() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions) return false;
       return !this.showCreate && this.selectedCount > 0 && this.permissions.modify;
     },
     showCopyPath() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions) return false;
       return !this.showCreate && this.selectedCount === 1 && !!state.user?.showCopyPath;
     },
     showOpenParentFolder() {
+      if (this.isTrash) return false;
       return !this.showCreate && this.selectedCount === 1 && (this.isSearchActive || this.showLimitedOptions);
     },
     showMove() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions) return false;
       return !this.showCreate && this.selectedCount > 0 && this.permissions.modify;
     },
     showSelectAll() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions) return false;
       return !this.showCreate && !this.isSearchActive && this.req?.items?.length > 0;
     },
     /** + control in listing / share directory context; disabled when the panel cannot be opened. */
     showCreateToggle() {
+      if (this.isTrash) return false;
       if (this.showLimitedOptions || this.createOnly) return false;
       return !this.isSearchActive;
     },
@@ -735,6 +760,20 @@ export default {
           items: this.providedItems,
         },
       });
+    },
+    async restoreItems() {
+      mutations.closeTopPrompt();
+      const items = this.providedItems;
+      for (const item of items) {
+        try {
+          // Use trashName (timestamped) if available, otherwise fallback to name
+          const nameToRestore = item.trashName || item.name;
+          await resourcesApi.restoreTrash(item.source || state.req.source, nameToRestore);
+        } catch (e) {
+          notify.showError(e);
+        }
+      }
+      mutations.setReload(true);
     },
     showMovePrompt() {
       mutations.closeHovers();

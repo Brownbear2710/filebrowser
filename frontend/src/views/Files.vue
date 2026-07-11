@@ -439,6 +439,18 @@ export default {
           // Clear share data when accessing files
           mutations.clearShareData();
           const routePath = url.removeTrailingSlash(getters.routePath());
+          
+          if (routePath === "/trash") {
+            this.loadingProgress = 10;
+            // Assuming default source for trash, needs proper handling if multiple sources
+            const fetchSource = state.sources.current || "";
+            const fetchPath = "/.trash";
+            const res = await fetchAuthItemWithParent(fetchSource, fetchPath);
+            document.title = `${globalVars.name} - Recycle Bin`;
+            mutations.replaceRequest(res);
+            mutations.setLoading("files", false);
+            return;
+          }
 
           // Redirect if multiple sources and user went to /files/
           if (routePath === "/files") {

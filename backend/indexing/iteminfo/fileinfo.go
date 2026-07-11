@@ -14,6 +14,7 @@ type ItemInfo struct {
 	Hidden     bool      `json:"hidden"`             // whether the file is hidden
 	HasPreview bool      `json:"hasPreview"`         // whether the file has a thumbnail preview
 	IsShared   bool      `json:"isShared,omitempty"` // whether the file or folder is shared
+	TrashName  string    `json:"trashName,omitempty"` // original name if in trash
 }
 
 // ExtendedItemInfo extends ItemInfo with optional metadata that's only populated on-demand
