@@ -56,7 +56,9 @@ export function adjustedData(data) {
     // Combine folders and files into items
     data.items = [...(data.folders || []), ...(data.files || [])];
     data.items = data.items.map((item) => {
-      item.source = data.source
+      if (!item.source) {
+        item.source = data.source
+      }
       if (item.isShared === undefined) {
         item.isShared = false;
       }

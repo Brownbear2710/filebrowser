@@ -663,8 +663,19 @@ func RestoreFromTrash(source, trashName string) error {
 	var manifest map[string]TrashMetadata
 	json.Unmarshal(data, &manifest)
 
+	// Manifest keys use the internal trash name (with timestamp)
 	meta, ok := manifest[trashName]
 	if !ok {
+		// Try to find by original name? No, trashName should be the key in the manifest.
+		// Check if it's possible that the trashName passed is actually the original name
+		// But the manifest is keyed by newName (which includes timestamp).
+		// Wait, in `resourceGetHandler`, I set `item.TrashName = item.Name` 
+		// and `item.Name = meta.OriginalName` when constructing the UI item.
+		// So `item.TrashName` passed by the frontend IS the key for the manifest.
+		
+		// If it's still not found, perhaps the metadata is corrupted or the source is wrong.
+		
+		logger.Infof("RestoreFromTrash: metadata not found for %s in source %s. Manifest: %v", trashName, source, manifest)
 		return fmt.Errorf("metadata not found for %s", trashName)
 	}
 

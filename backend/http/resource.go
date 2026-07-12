@@ -18,6 +18,7 @@ import (
 	"github.com/gtsteffaniak/filebrowser/backend/adapters/fs/files"
 	"github.com/gtsteffaniak/filebrowser/backend/adapters/fs/fileutils"
 	"github.com/gtsteffaniak/filebrowser/backend/common/errors"
+	"github.com/gtsteffaniak/filebrowser/backend/common/settings"
 	"github.com/gtsteffaniak/filebrowser/backend/common/utils"
 	"github.com/gtsteffaniak/filebrowser/backend/indexing"
 	"github.com/gtsteffaniak/filebrowser/backend/indexing/iteminfo"
@@ -113,34 +114,67 @@ func resourceGetHandler(w http.ResponseWriter, r *http.Request, d *requestContex
 	}
 	if fileInfo.Type == "directory" {
 		if path == "/.trash" {
-			// Read metadata.json to map timestamped names to original names
-			metadataPath := filepath.Join(fileInfo.RealPath, "metadata.json")
-			var manifest map[string]files.TrashMetadata
-			if data, err := os.ReadFile(metadataPath); err == nil {
-				json.Unmarshal(data, &manifest)
-			}
-			
-			// Filter and map files
-			filteredFiles := make([]iteminfo.ExtendedItemInfo, 0)
-			for _, item := range fileInfo.Files {
-				if item.Name == "metadata.json" {
+			allFiles := make([]iteminfo.ExtendedItemInfo, 0)
+			allFolders := make([]iteminfo.ItemInfo, 0)
+
+			for _, src := range settings.Config.Server.Sources {
+				// Check user scope for this source
+				if _, err := d.user.GetScopeForSourceName(src.Name); err != nil {
 					continue
 				}
-				if meta, ok := manifest[item.Name]; ok {
-					item.TrashName = item.Name // Store timestamped name
-					item.Name = meta.OriginalName
-				}
-				filteredFiles = append(filteredFiles, item)
-			}
-			fileInfo.Files = filteredFiles
 
-			// Map folders
-			for i, item := range fileInfo.Folders {
-				if meta, ok := manifest[item.Name]; ok {
-					fileInfo.Folders[i].TrashName = item.Name
-					fileInfo.Folders[i].Name = meta.OriginalName
+				// Fetch trash info for this source
+				trashInfo, err := files.FileInfoFaster(utils.FileOptions{
+					FollowSymlinks: true,
+					Path:           "/.trash",
+					Source:         src.Name,
+					Expand:         true,
+					ShowHidden:     d.user.ShowHidden,
+					HideFileExt:    d.user.HideFileExt,
+					SkipExtendedAttrs: skipExtendedAttrs,
+				}, store.Access, d.user, store.Share)
+
+				if err != nil || trashInfo.Type != "directory" {
+					continue
+				}
+
+				// Read metadata.json to map timestamped names to original names
+				metadataPath := filepath.Join(trashInfo.RealPath, "metadata.json")
+				var manifest map[string]files.TrashMetadata
+				if data, err := os.ReadFile(metadataPath); err == nil {
+					json.Unmarshal(data, &manifest)
+				}
+
+				// Filter and map files
+				for _, item := range trashInfo.Files {
+					if item.Name == "metadata.json" {
+						continue
+					}
+					if meta, ok := manifest[item.Name]; ok {
+						item.TrashName = item.Name
+						item.Name = meta.OriginalName
+					}
+					// Add source prefix to name to avoid collisions?
+					item.Source = src.Name
+					item.Name = fmt.Sprintf("[%s] %s", src.Name, item.Name)
+					logger.Debugf("Adding file to trash list: %s, Source: %s", item.Name, item.Source)
+					allFiles = append(allFiles, item)
+				}
+
+				// Map folders
+				for _, item := range trashInfo.Folders {
+					if meta, ok := manifest[item.Name]; ok {
+						item.TrashName = item.Name
+						item.Name = meta.OriginalName
+					}
+					item.Source = src.Name
+					item.Name = fmt.Sprintf("[%s] %s", src.Name, item.Name)
+					logger.Debugf("Adding folder to trash list: %s, Source: %s", item.Name, item.Source)
+					allFolders = append(allFolders, item)
 				}
 			}
+			fileInfo.Files = allFiles
+			fileInfo.Folders = allFolders
 		}
 		return renderJSON(w, r, fileInfo)
 	}
@@ -211,12 +245,20 @@ func resourceDeleteHandler(w http.ResponseWriter, r *http.Request, d *requestCon
 	cleanPath := filepath.ToSlash(filepath.Clean(path))
 	isTrash := strings.HasPrefix(cleanPath, "/.trash")
 
+	var targetSource = source
+	// Try to infer source if path is trash (handled by frontend if not passed)
+	if isTrash && r.URL.Query().Get("source") == "" {
+		// This needs frontend support to pass source.
+		// For now, keep existing behavior or try to infer from path if possible,
+		// but the issue is the API doesn't know which source the trash item belongs to.
+	}
+
 	if isTrash {
 		// Permanent delete
-		err = files.DeleteFiles(source, fileInfo.RealPath, fileInfo.Type == "directory")
+		err = files.DeleteFiles(targetSource, fileInfo.RealPath, fileInfo.Type == "directory")
 	} else {
 		// Move to trash
-		err = files.MoveToTrash(source, fileInfo.RealPath, fileInfo.Type == "directory")
+		err = files.MoveToTrash(targetSource, fileInfo.RealPath, fileInfo.Type == "directory")
 	}
 
 	if err != nil {
