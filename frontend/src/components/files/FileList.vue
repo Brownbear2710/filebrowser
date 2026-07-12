@@ -422,7 +422,8 @@ export default {
       const syntheticEvent = {
         currentTarget: {
           dataset: {
-            path: item.path
+            path: item.path,
+            source: item.source // Pass source in dataset
           }
         },
         preventDefault: () => {},
@@ -437,7 +438,8 @@ export default {
       const syntheticEvent = {
         currentTarget: {
           dataset: {
-            path: item.path
+            path: item.path,
+            source: item.source // Pass source in dataset
           }
         },
         preventDefault: () => {},
@@ -447,6 +449,7 @@ export default {
     },
     select: function (event) {
       const path = event.currentTarget.dataset.path;
+      const source = event.currentTarget.dataset.source;
       // If the element is already selected, unselect it.
       if (this.selected === path) {
         this.selected = null;
@@ -463,7 +466,7 @@ export default {
       // Otherwise select the element.
       this.selected = path;
       const clickedItem = this.items.find(item => item.path === path);
-      this.selectedSource = clickedItem ? clickedItem.source : this.source;
+      this.selectedSource = source || (clickedItem ? clickedItem.source : this.source);
       this.selectedType = clickedItem ? clickedItem.type : null;
       const isFile = clickedItem && clickedItem.type !== "directory";
       this.$emit("update:selected", {

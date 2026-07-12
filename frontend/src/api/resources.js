@@ -14,8 +14,13 @@ export { fetchPreviewImage } from '@/utils/previewRequests'
 
 // Notify if errors occur
 export async function fetchFiles(source, path, content = false, metadata = false, skipExtendedAttrs = false) {
+  // If no source is provided, let's try to infer it from current context if possible
   if (!source || source === undefined || source === null) {
-    throw new Error('no source provided')
+    source = state.req.source
+  }
+  console.log(`fetchFiles called with source: ${source}, path: ${path}`);
+  if (!source) {
+      throw new Error('no source provided')
   }
   try {
     const apiPath = getApiPath('resources', {

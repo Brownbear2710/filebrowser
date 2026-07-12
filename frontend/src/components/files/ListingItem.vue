@@ -432,7 +432,9 @@ export default {
       if (this.hash) {
         return `${globalVars.baseURL}public/share/${this.hash}/${url.encodedPath(this.path)}`;
       }
-      return `${globalVars.baseURL}files/${encodeURIComponent(this.source)}${url.encodedPath(this.path)}`;
+      // Explicitly prioritize this.source over the global state
+      const source = this.source || state.req?.source;
+      return `${globalVars.baseURL}files/${encodeURIComponent(source)}${url.encodedPath(this.path)}`;
     },
     /** @param {MouseEvent} event */
     onRightClick(event) {
@@ -810,7 +812,8 @@ export default {
           path: state.req.path,
         };
       }
-      url.goToItem(this.source, this.path, previousHistoryItem, false, getters.isShare());
+      // Use this.source instead of global state for navigation
+      url.goToItem(this.source || state.req.source, this.path, previousHistoryItem, false, getters.isShare());
     },
   },
 };

@@ -754,10 +754,15 @@ export default {
     },
     showDeletePrompt() {
       mutations.closeTopPrompt();
+      // Ensure the items passed to delete prompt include the source from the item itself
+      const items = this.providedItems.map(item => ({
+        ...item,
+        source: item.source
+      }));
       mutations.showPrompt({
         name: 'delete',
         props: {
-          items: this.providedItems,
+          items,
         },
       });
     },
@@ -768,7 +773,8 @@ export default {
         try {
           // Use trashName (timestamped) if available, otherwise fallback to name
           const nameToRestore = item.trashName || item.name;
-          await resourcesApi.restoreTrash(item.source || state.req.source, nameToRestore);
+          // Use the item's own source instead of falling back to global source
+          await resourcesApi.restoreTrash(item.source, nameToRestore);
         } catch (e) {
           notify.showError(e);
         }
