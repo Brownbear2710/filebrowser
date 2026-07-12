@@ -445,7 +445,6 @@ func setSessionCookie(w http.ResponseWriter, r *http.Request, token string, expi
 	cookie := &http.Cookie{
 		Name:     "filebrowser_quantum_jwt",
 		Value:    token,
-		Domain:   strings.Split(host, ":")[0], // Set domain to the host without port
 		Path:     "/",
 		SameSite: http.SameSiteStrictMode, // strict mode prevents cookie from being sent to other domains
 		Expires:  expiresTime,
